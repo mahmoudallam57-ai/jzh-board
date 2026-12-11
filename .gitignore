@@ -6,3 +6,6 @@ node_modules/
 .vercel/
 __pycache__/
 *.pyc
+
+# Desloppify local scan state (do not commit)
+.desloppify/
