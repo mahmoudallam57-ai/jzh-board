@@ -115,7 +115,32 @@ The scan log reports reduced ESLint coverage: ESLint tooling was unavailable (`t
 4. **P2 — Review structural complexity:** split test helpers where useful; separately design a safe atomic merge operation before touching database behavior.
 5. **P3 — Re-run scan and compare:** compare objective score and exact issue inventory after reviewed changes.
 
-## 8. Cleanup decision
+
+## 9. Additional public-image reference sweep
+
+A separate exact-filename sweep compared the 45 files under `public/img/` with:
+- the complete current `public/index.html` (including its embedded CSS/JavaScript);
+- `reference/v27.html`;
+- `docs/RUNBOOK.md`.
+
+33 image filenames were found in the current page. The following 12 were not found by exact filename in those checked repository documents:
+
+- `anatomy.jpg`
+- `coast-aerial.jpg`
+- `details.jpg`
+- `door.jpg`
+- `houses.jpg`
+- `palm.jpg`
+- `past-present.jpg`
+- `patterns.jpg`
+- `senses.jpg`
+- `tower-draw.jpg`
+- `vent-star.jpg`
+- `village-sunset.jpg`
+
+These are **unreferenced-asset candidates, not confirmed dead files**. This check does not establish whether external links, content-management processes, manual URLs, future learning content, or deployment conventions rely on them. Keep them in place until a maintainer confirms they are not externally consumed and approves removal. Do not delete or rename these assets as part of this audit.
+
+## 10. Cleanup decision
 
 **No file is approved for deletion by this scan.** All 14 orphan candidates have known runtime/import references or are framework entry points. The correct cleanup work here is test strengthening, improving scan fidelity, and carefully reviewed refactoring—not file deletion.
 
