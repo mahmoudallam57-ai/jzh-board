@@ -41,7 +41,10 @@ jobs:
       - name: Export detailed issue inventory
         if: always()
         run: |
-          desloppify show --status all --no-budget --output desloppify-issues.json
+          desloppify show orphaned --status all --no-budget --output desloppify-orphaned.json
+          desloppify show test_coverage --status all --no-budget --output desloppify-test-coverage.json
+          desloppify show structural --status all --no-budget --output desloppify-structural.json
+          desloppify show empty_catch --status all --no-budget --output desloppify-empty-catch.json
           desloppify plan > desloppify-plan.md
 
       - name: Upload scan report
@@ -51,7 +54,10 @@ jobs:
           name: desloppify-status
           path: |
             desloppify-status.json
-            desloppify-issues.json
+            desloppify-orphaned.json
+            desloppify-test-coverage.json
+            desloppify-structural.json
+            desloppify-empty-catch.json
             desloppify-plan.md
           if-no-files-found: ignore
           retention-days: 14
