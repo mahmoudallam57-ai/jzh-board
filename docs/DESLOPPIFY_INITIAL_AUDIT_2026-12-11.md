@@ -4,13 +4,13 @@
 **Branch:** `chore/add-desloppify-audit-2026-12-11`  
 **Scope:** Read-only scan of the JZH Board repository  
 **Tool:** Desloppify 1.0, Python 3.11, CI profile  
-**Run:** https://github.com/mahmoudallam57-ai/jzh-board/actions/runs/48728026725
+**Successful run:** https://github.com/mahmoudallam57-ai/jzh-board/actions/runs/48733716731
 
 ## 1. Execution evidence
 
-- Desloppify and its declared `[full]` dependencies installed successfully in the ephemeral GitHub Actions runner.
-- The CI-profile scan completed successfully.
-- JSON status and plan artifacts were uploaded.
+- Desloppify and its `[full]` dependencies installed successfully in the ephemeral GitHub Actions runner.
+- The CI-profile scan completed successfully on the latest workflow revision.
+- The workflow exports JSON status, detector-specific issue reports, and the Markdown plan as a GitHub Actions artifact.
 - No source files were modified by the scanner; no autofix command was run.
 - No LLM review, paid AI API, Supabase access, database migration, or production operation was invoked.
 - GitHub Actions runner is temporary; this does not install Desloppify on the owner's Windows device.
@@ -32,66 +32,91 @@
 
 The low overall/strict score is not a clean quality verdict: the first CI scan leaves 20 subjective dimensions unassessed, which the tool currently scores as zero. No subjective LLM review was run, consistent with the free/local-only policy. Use the objective score and individual verified findings for this first pass, not the headline strict score.
 
-Mechanical finding breakdown from the scanner:
-- 14 orphaned/coupling findings.
-- 5 test-coverage findings.
-- 3 empty-catch findings.
-- 3 structural findings.
+The scanner's 25 mechanical findings break down as:
+- 14 orphaned-file candidates.
+- 5 test-coverage candidates.
+- 3 structural candidates.
+- 3 empty-catch AST findings (the initial summary reports these; the current supported detector-specific exports do not expose a standalone `empty_catch` query).
 
-The tool reports a clean security detector result for the 14 files it scanned. This is a scoped static scan, not a security certification or a replacement for the earlier security review.
+The tool reports a clean security detector result for the 14-file security scan scope. This is not a security certification or a replacement for the earlier code-level security review.
 
 ## 3. Critical interpretation: do not delete the reported orphan files
 
-The scan marks these as zero-importer candidates:
+The scanner marks these as zero-importer candidates:
 
-- `api/s/[action].js`
-- `api/t/[action].js`
-- `lib/csv.js`
-- `lib/deps.js`
-- `lib/http.js`
-- `lib/merge-progress.js`
-- `lib/merge.js`
-- `lib/normalize.js`
-- `lib/pin.js`
-- `lib/session.js`
 - `lib/store-supabase.js`
+- `api/t/[action].js`
+- `lib/merge.js`
+- `api/s/[action].js`
+- `lib/http.js`
 - `lib/student-session.js`
+- `lib/session.js`
+- `lib/deps.js`
+- `lib/pin.js`
 - `lib/teacher-auth.js`
+- `lib/normalize.js`
 - `lib/throttle.js`
+- `lib/merge-progress.js`
+- `lib/csv.js`
 
-This list is not a deletion list. The project uses Vercel file-based serverless API entry points: `api/s/[action].js` and `api/t/[action].js` are framework-discovered endpoints and should not be expected to have ordinary source importers. They in turn import shared modules such as `lib/deps.js`, `lib/http.js`, `lib/normalize.js`, `lib/pin.js`, `lib/session.js`, `lib/student-session.js`, `lib/teacher-auth.js`, and `lib/throttle.js`. `lib/deps.js` imports `lib/store-supabase.js` and `lib/teacher-auth.js`. The scan's zero-importer label therefore has known false positives caused by framework entry points / dependency graph discovery. Confirm every candidate against framework routing and runtime references before considering removal.
+**Static false positives verified against the repository:**
+- `api/s/[action].js` and `api/t/[action].js` are Vercel file-system API entry points, not ordinary imported modules.
+- The student route imports `lib/deps.js`, `lib/http.js`, `lib/normalize.js`, `lib/pin.js`, `lib/session.js`, `lib/throttle.js`, and `lib/student-session.js`.
+- The teacher route imports `lib/deps.js`, `lib/http.js`, `lib/normalize.js`, `lib/pin.js`, `lib/throttle.js`, and `lib/csv.js`.
+- `lib/deps.js` imports `lib/store-supabase.js` and `lib/teacher-auth.js`.
+- `lib/student-session.js` imports `lib/http.js` and `lib/session.js`.
+- `lib/pin.js` imports `lib/normalize.js`.
+- `lib/store-supabase.js` imports `lib/merge-progress.js`, which imports `lib/merge.js`.
+- `tests/unit/store-supabase.test.js` directly imports `lib/store-supabase.js`.
 
-The `reference/v27.html` file is also intentionally preserved as a reference artifact and has an integrity test. Public images are runtime assets, not dead files merely because JavaScript import analysis cannot see them.
+The orphan detector does not appear to account correctly for the Vercel entry-point model and some test/import edges. Its 14 results are **not a valid deletion candidate list**. Do not delete any of these files based on this scan.
+
+The `reference/v27.html` file is intentionally preserved as a reference artifact and has an integrity test. Public images are runtime assets, not dead files merely because import analysis cannot see them.
 
 ## 4. Test-coverage candidates
 
-The plan flags:
-- `lib/csv.js`
-- `lib/deps.js`
-- `lib/http.js`
+The tool reports five candidates:
 - `lib/student-session.js`
+- `lib/deps.js`
 - `lib/teacher-auth.js`
+- `lib/http.js`
+- `lib/csv.js`
 
-Treat these as missing or unrecognized direct module tests, not proof the modules are unused. Add targeted unit tests using injected dependencies and request/response harnesses; do not connect to a live Supabase project for tests.
+Interpretation:
+- `student-session.js` and `http.js` are exercised through the student API integration tests, but the detector may not follow framework-discovered route entrypoints.
+- `deps.js` is used by both API routes; tests inject `globalThis.__JZH_DEPS__`, so the real production dependency-construction branch is not directly covered.
+- `teacher-auth.js` is wired by `deps.js`, but teacher route tests inject a fake auth provider. Add direct isolated tests for the real adapter without network access.
+- `csv.js` is used by the teacher export endpoint; add focused CSV escaping/formula-injection tests or verify the existing route export assertions cover it adequately.
 
-Existing tests already exercise some shared primitives and API flows, but coverage needs module-by-module verification. The scan's summary mentions 118 production files while its plan header reports 26 files / 2,852 LOC; this discrepancy should be investigated before using coverage ratios as a gate.
+Recommended test additions: direct unit tests for dependency construction, HTTP edge cases, teacher-auth adapter behavior, and CSV escaping; preserve API integration coverage. All tests must remain offline with injected stores/auth and no production secrets.
 
-## 5. Other findings requiring manual inspection
+The scan's summary mentions 118 production files while its plan header reports 26 files / 2,852 LOC. This discrepancy should be investigated before using coverage ratios as a gate.
 
-- Three empty `catch` blocks: inspect each context; empty catches can intentionally suppress optional browser capabilities, but may also hide errors. Replace only with deliberate handling/logging or a documented intentional suppression.
-- Three structural issues: inspect their exact detector payload and source locations before changing architecture.
-- ESLint detector coverage was reduced: CI log reports ESLint tooling unavailable (`tool_failed_no_output`). The repository `package.json` currently declares only `@supabase/supabase-js` as a dependency and has a Node test script; it does not declare ESLint. Do not infer lint cleanliness from this run. Either configure a free reproducible lint tool deliberately or disable the ESLint detector with a documented reason; do not silently ignore the warning.
+## 5. Structural and empty-catch findings
 
-## 6. Prioritized remediation plan
+The structural export identifies:
+- `lib/store-supabase.js` — 323 LOC; complexity score 644; longest function 288 LOC; cyclomatic complexity 25.
+- `tests/unit/store.contract.js` — 297 LOC; complexity score 633; longest function 291 LOC.
+- `tests/helpers/store-memory.js` — 172 LOC; complexity score 292; longest function 166 LOC; cyclomatic complexity 32.
 
-1. **P1 — Repair scan fidelity:** understand the orphan false positives for Vercel API entrypoints and their dependency graph; verify the 118-vs-26 file count discrepancy; fix or explicitly document missing ESLint coverage.
-2. **P1 — Add focused tests:** `lib/http.js`, `lib/deps.js`, `lib/student-session.js`, `lib/teacher-auth.js`, and `lib/csv.js`. Keep all tests offline with injected stores/auth and no production secrets.
-3. **P2 — Inspect empty catches:** identify the three exact locations from detector output and make each intentional or observable.
-4. **P2 — Inspect structural findings:** obtain exact source locations and verify the proposed refactor improves clarity without changing API behavior.
-5. **P3 — Re-run scan and compare:** compare objective score and issue inventory after each reviewed change.
+The strongest refactoring candidate is the large `mergeStudents` method in `lib/store-supabase.js`, but this is also the previously identified non-atomic multi-step operation. Do not refactor it in a way that preserves a false sense of atomicity; any future atomicity improvement needs a separate database/RPC design review and must not run migrations without approval. Test helper/contract complexity can be addressed by extracting reusable test setup/assertions while preserving behavior.
 
-## 7. Cleanup decision
+The initial scan reported three empty-catch AST smells. A preliminary source inspection found deliberate best-effort catches in the single-file browser application and test cleanup helpers. The exact three scanner records were not exposed by the current CI query interface, so do not rewrite catch blocks speculatively. A targeted follow-up must identify exact locations and decide whether each failure should be surfaced, logged, or intentionally ignored.
 
-**No file is approved for deletion by this scan.** The 14 orphan candidates include known framework entrypoints and imported runtime dependencies. Deletion requires a separate evidence-based review of static imports, framework routing, dynamic references, runtime assets, deployment configuration, tests, and external consumers.
+## 6. Tooling coverage warning
+
+The scan log reports reduced ESLint coverage: ESLint tooling was unavailable (`tool_failed_no_output`). The repository's `package.json` declares only `@supabase/supabase-js` as a dependency and has a Node test script; it does not declare ESLint. Therefore, this run does not establish lint cleanliness. Decide separately whether to add a free reproducible lint configuration or document the detector as unavailable.
+
+## 7. Prioritized remediation plan
+
+1. **P1 — Improve scan fidelity:** document Vercel file-based entrypoints and dynamic imports; investigate the 118-vs-26 file-count discrepancy; address missing ESLint coverage.
+2. **P1 — Add focused tests:** direct coverage for the real dependency factory, teacher-auth adapter, HTTP edge cases, and CSV output. Preserve existing API integration tests.
+3. **P2 — Inspect empty catches:** obtain exact scanner evidence before modifying any catch behavior.
+4. **P2 — Review structural complexity:** split test helpers where useful; separately design a safe atomic merge operation before touching database behavior.
+5. **P3 — Re-run scan and compare:** compare objective score and exact issue inventory after reviewed changes.
+
+## 8. Cleanup decision
+
+**No file is approved for deletion by this scan.** All 14 orphan candidates have known runtime/import references or are framework entry points. The correct cleanup work here is test strengthening, improving scan fidelity, and carefully reviewed refactoring—not file deletion.
 
 No code cleanup, source rewrite, migration, or merge is included in this audit. This document records findings and safe next steps only.
