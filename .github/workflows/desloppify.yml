@@ -38,11 +38,17 @@ jobs:
           desloppify status --json > desloppify-status.json
           cat desloppify-status.json
 
+      - name: Export detailed issue inventory
+        if: always()
+        run: desloppify show --no-budget --output desloppify-issues.json
+
       - name: Upload scan report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: desloppify-status
-          path: desloppify-status.json
+          path: |
+            desloppify-status.json
+            desloppify-issues.json
           if-no-files-found: ignore
           retention-days: 14
