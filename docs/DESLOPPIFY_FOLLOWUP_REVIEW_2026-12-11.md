@@ -71,3 +71,32 @@ No source or media file is approved for deletion based on the current scan:
 5. **P3:** Reassess unreferenced images only after confirming external/manual consumption.
 
 **Execution boundary:** This is a review/handoff document. It does not apply the code fixes, delete files, run migrations, access a live Supabase project, or use paid AI services.
+
+
+## 8. Offline-test safety and CI recheck — additional finding
+
+### Local test execution can opt into live Supabase writes implicitly
+
+Verified source:
+- `tests/unit/store-supabase.test.js` sets `live = Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY)`.
+- It passes `skip: live ? false : ...` to the shared contract suite.
+- `tests/unit/store.contract.js` creates random classes/students and performs writes/deletes/settings/progress operations through the supplied store.
+- The package test script runs the unit test files through `npm test`.
+
+Consequently, a developer machine or any other runner with both Supabase variables populated can run the Supabase contract tests against that configured project. The CI workflow in this PR explicitly blanks both variables, so its offline job skips the live Supabase contract tests. This does not protect local execution or other CI environments.
+
+**Required Claude implementation:**
+1. Make the default `npm test` path offline-only, regardless of whether Supabase credentials happen to exist in the environment.
+2. Require an explicit opt-in variable for Supabase contract tests (for example, `RUN_SUPABASE_CONTRACT_TESTS=true`); never infer consent from credentials alone.
+3. Add a hard safety guard that refuses live contract tests unless the target is explicitly designated as a disposable test project and passes a documented project-identity check. Do not accept production credentials or production project identifiers.
+4. Keep the CI unit-test job offline and add a test proving that populated Supabase environment variables alone do not enable live tests.
+5. Do not run the live contract suite during this review; no Supabase calls or database changes are authorized.
+
+### Latest workflow evidence
+
+- The workflow YAML contains `pull_request`, `push` to `main`, and `workflow_dispatch` triggers.
+- `package-lock.json` is present on the review branch, so the workflow's `npm ci` command has a lockfile.
+- A direct workflow-run lookup for reviewed head `9144a13d3430a5d9c3e94b6d6d2d64e3ace69314` returned no associated run for either `pull_request` or `push`.
+- The previously successful Desloppify run belongs to an earlier commit in this PR. A fresh run on the current head is not verified.
+
+**Disposition:** Treat offline CI configuration as present, but current-head execution as unverified. Do not report the current PR head as fully CI-green until a run is observed on the resulting implementation commit.
