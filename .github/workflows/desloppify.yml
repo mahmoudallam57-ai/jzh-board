@@ -59,3 +59,27 @@ jobs:
             desloppify-plan.md
           if-no-files-found: ignore
           retention-days: 14
+
+  unit-tests:
+    name: Offline unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Force the Supabase contract suite to skip; CI must never connect to a live database.
+      SUPABASE_URL: ""
+      SUPABASE_SERVICE_KEY: ""
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run offline unit tests
+        run: npm test
